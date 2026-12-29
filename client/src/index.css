@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+:root {
+  --primary: #e31837;
+  --primary-dark: #b9122b;
+  --dark: #1c1c1c;
+}
+
+body {
+  font-family: "Poppins", system-ui, sans-serif;
+  background-color: #f6f6f6;
+  color: var(--dark);
+  overflow-x: hidden;
+}
