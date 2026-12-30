@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api";
 
 const STEPS = ["Confirmed", "Preparing", "Out for Delivery", "Delivered"];
@@ -7,59 +7,90 @@ export default function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [authExpired, setAuthExpired] = useState(false);
+
+  const isMountedRef = useRef(true);
+  const controllerRef = useRef(null);
+
+  const loadOrders = useCallback(async ({ isBackground = false } = {}) => {
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+
+    if (!isBackground && isMountedRef.current) {
+      setLoading(true);
+    }
+
+    try {
+      const { data } = await api.get("/orders/my-orders", {
+        signal: controller.signal,
+      });
+      if (!isMountedRef.current) return;
+      setOrders(Array.isArray(data) ? data : []);
+      setError("");
+      setAuthExpired(false);
+    } catch (err) {
+      if (controller.signal.aborted || !isMountedRef.current) return;
+      const status = err?.response?.status;
+      if (status === 401) {
+        setAuthExpired(true);
+        setError("Session expired. Please log in again to view orders.");
+      } else {
+        setError(
+          err?.response?.data?.message ||
+            err?.message ||
+            "Network Error: Unable to reach server."
+        );
+      }
+    } finally {
+      if (isMountedRef.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    let activeController = null;
-
-    const loadOrders = async () => {
-      activeController?.abort();
-      const controller = new AbortController();
-      activeController = controller;
-
-      try {
-        const { data } = await api.get("/orders/my-orders", {
-          signal: controller.signal,
-        });
-        if (!isMounted) return;
-        setOrders(Array.isArray(data) ? data : []);
-        setError("");
-      } catch (err) {
-        if (controller.signal.aborted || !isMounted) return;
-        const status = err?.response?.status;
-        if (status === 401) {
-          setError("Session expired. Please log in again to view orders.");
-        } else {
-          setError(
-            err?.response?.data?.message ||
-              err?.message ||
-              "Network Error: Unable to reach server."
-          );
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
+    isMountedRef.current = true;
     loadOrders();
-    const timer = setInterval(loadOrders, 15000);
+
+    const timer = setInterval(() => {
+      if (!authExpired) {
+        loadOrders({ isBackground: true });
+      }
+    }, 15000);
 
     return () => {
-      isMounted = false;
-      activeController?.abort();
+      isMountedRef.current = false;
+      controllerRef.current?.abort();
       clearInterval(timer);
     };
-  }, []);
+  }, [authExpired, loadOrders]);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
-      <h2 className="text-2xl font-extrabold mb-6">My Orders & Live Status</h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-extrabold">My Orders & Live Status</h2>
+        <button
+          type="button"
+          onClick={() => loadOrders()}
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-300 hover:bg-gray-50"
+        >
+          Refresh
+        </button>
+      </div>
 
       {loading && orders.length === 0 ? (
         <p className="text-gray-500">Loading orders...</p>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
-          {error}
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center justify-between gap-3">
+          <span>{error}</span>
+          {!authExpired && (
+            <button
+              type="button"
+              onClick={() => loadOrders()}
+              className="shrink-0 bg-red-700 text-white text-xs font-semibold px-3 py-1.5 rounded"
+            >
+              Retry
+            </button>
+          )}
         </div>
       ) : orders.length === 0 ? (
         <p className="text-gray-500">No orders yet.</p>
@@ -122,7 +153,7 @@ export default function MyOrders() {
 
                 <div className="text-xs text-gray-600 space-y-1">
                   {(order?.items || []).map((it, idx) => (
-                    <p key={idx}>
+                    <p key={it?._id || `${it?.name || "item"}-${it?.size || "reg"}-${idx}`}>
                       {it?.qty ?? 1}x {it?.name || "Item"} ({it?.size || "Regular"}) — ₹
                       {(Number(it?.price) || 0) * (Number(it?.qty) || 1)}
                     </p>
