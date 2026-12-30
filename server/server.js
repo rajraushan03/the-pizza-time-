@@ -1,4 +1,5 @@
 const express = require("express");
+const fs = require("fs");
 const path = require("path");
 const cors = require("cors");
 require("dotenv").config();
@@ -28,13 +29,25 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-app.get("/", (req, res) => res.send("The Pizza Time API is running..."));
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/menu", require("./routes/menuRoutes"));
 app.use("/api/coupons", require("./routes/couponRoutes"));
 app.use("/api/orders", require("./routes/orderRoutes"));
+
+const distPath = path.join(__dirname, "../client/dist");
+const indexHtmlPath = path.join(distPath, "index.html");
+
+if (process.env.NODE_ENV === "production" && fs.existsSync(indexHtmlPath)) {
+  app.use(express.static(distPath));
+
+  app.get(/^\/(?!api|uploads).*/, (req, res) => {
+    res.sendFile(indexHtmlPath);
+  });
+} else {
+  app.get("/", (req, res) => res.send("The Pizza Time API is running..."));
+}
 
 app.use(notFound);
 app.use(errorHandler);
