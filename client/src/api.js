@@ -1,11 +1,17 @@
 import axios from "axios";
 
-const rawBaseUrl =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const envUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+
+const baseURL = envUrl
+  ? envUrl.endsWith("/api")
+    ? envUrl
+    : `${envUrl}/api`
+  : "/api";
 
 const api = axios.create({
-  baseURL: rawBaseUrl.replace(/\/+$/, ""),
+  baseURL,
   timeout: 15000,
+  withCredentials: true,
 });
 
 api.interceptors.request.use((config) => {
