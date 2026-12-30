@@ -8,6 +8,7 @@ const connectDB = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
+app.set("trust proxy", 1);
 
 const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
   .split(",")
@@ -38,12 +39,15 @@ app.use("/api/orders", require("./routes/orderRoutes"));
 
 const distPath = path.join(__dirname, "../client/dist");
 const indexHtmlPath = path.join(distPath, "index.html");
+const hasClientBuild = fs.existsSync(indexHtmlPath);
 
-if (process.env.NODE_ENV === "production" && fs.existsSync(indexHtmlPath)) {
+if (hasClientBuild) {
   app.use(express.static(distPath));
 
-  app.get(/^\/(?!api|uploads).*/, (req, res) => {
-    res.sendFile(indexHtmlPath);
+  app.use((req, res, next) => {
+    if (req.method !== "GET") return next();
+    if (req.path.startsWith("/api") || req.path.startsWith("/uploads")) return next();
+    return res.sendFile(indexHtmlPath);
   });
 } else {
   app.get("/", (req, res) => res.send("The Pizza Time API is running..."));
@@ -58,7 +62,7 @@ const startServer = async () => {
   try {
     await connectDB();
     app.listen(PORT, () => {
-      console.log(`Server running on http://localhost:${PORT}`);
+      console.log(`Server running on port ${PORT}`);
     });
   } catch (err) {
     console.error("Failed to start server:", err.message);

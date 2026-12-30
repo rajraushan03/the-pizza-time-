@@ -1,0 +1,12 @@
+{
+  "name": "the-pizza-time-mernstack",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm --prefix client install && npm --prefix client run build && npm --prefix server install",
+    "start": "node server/server.js"
+  }
+}
