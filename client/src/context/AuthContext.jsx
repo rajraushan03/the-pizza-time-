@@ -3,20 +3,36 @@ import api from "../api";
 
 const AuthContext = createContext(null);
 
+const readStoredUser = () => {
+  try {
+    const token = localStorage.getItem("tpt_token");
+    const rawUser = localStorage.getItem("tpt_user");
+    if (!token || !rawUser) return null;
+    return JSON.parse(rawUser);
+  } catch {
+    return null;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("tpt_user") || "null");
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(readStoredUser);
 
   const persistSession = (data) => {
-    localStorage.setItem("tpt_token", data.token);
-    localStorage.setItem("tpt_user", JSON.stringify(data.user));
-    setUser(data.user);
-    return data.user;
+    const nextUser = data?.user ?? null;
+    if (data?.token) {
+      localStorage.setItem("tpt_token", data.token);
+    } else {
+      localStorage.removeItem("tpt_token");
+    }
+
+    if (nextUser) {
+      localStorage.setItem("tpt_user", JSON.stringify(nextUser));
+    } else {
+      localStorage.removeItem("tpt_user");
+    }
+
+    setUser(nextUser);
+    return nextUser;
   };
 
   const login = async (phone, password) => {
